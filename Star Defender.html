@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Star Defender</title>
+<meta name="claude:search" content="Star Defender is an arcade space shooter. Drag or use arrow keys to move a ship that fires automatically, clear waves, beat bosses and collect power-ups. Dark neon look.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:#070a1c;display:flex;align-items:center;justify-content:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:2/3;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="360" height="540" aria-label="Space shooter game"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=360,H=540;
+let state='start',ship,shots,foes,bad,drops,stars,score,lives,level,kills,frame,power,safe,boss,best=0,keys={};
+try{best=+localStorage.getItem('best')||0}catch(e){}
+stars=Array.from({length:60},()=>({x:Math.random()*W,y:Math.random()*H,s:Math.random()*2+.5}));
+function reset(){ship={x:W/2,y:H-60};shots=[];foes=[];bad=[];drops=[];score=0;lives=3;level=1;kills=0;frame=0;power=0;safe=0;boss=null;state='play'}
+const hit=(a,b,r)=>Math.hypot(a.x-b.x,a.y-b.y)<r;
+function hurt(){if(safe>0)return;lives--;safe=90;power=0;if(lives<=0){state='over';if(score>best){best=score;try{localStorage.setItem('best',best)}catch(e){}}}}
+function update(){
+  frame++;safe--;power--;
+  if(keys.ArrowLeft)ship.x-=5;if(keys.ArrowRight)ship.x+=5;if(keys.ArrowUp)ship.y-=5;if(keys.ArrowDown)ship.y+=5;
+  ship.x=Math.max(16,Math.min(W-16,ship.x));ship.y=Math.max(60,Math.min(H-24,ship.y));
+  if(frame%12===0)(power>0?[-2,0,2]:[0]).forEach(v=>shots.push({x:ship.x,y:ship.y-18,v}));
+  if(!boss&&kills>=level*10){const hp=20+level*15;boss={x:W/2,y:-40,hp,max:hp,v:1.5+level*.2}}
+  if(!boss&&frame%Math.max(18,55-level*5)===0)foes.push({x:20+Math.random()*(W-40),y:-20,v:1.5+level*.3+Math.random(),p:Math.random()*6});
+  shots.forEach(s=>{s.y-=9;s.x+=s.v});
+  foes.forEach(f=>{f.y+=f.v;f.x+=Math.sin(frame/25+f.p)*1.2;
+    if(hit(f,ship,24)){f.dead=true;hurt()}
+    shots.forEach(s=>{if(!s.dead&&!f.dead&&hit(s,f,18)){s.dead=f.dead=true;score+=10;kills++;if(Math.random()<.08)drops.push({x:f.x,y:f.y})}})});
+  if(boss){
+    boss.y=Math.min(90,boss.y+1);boss.x+=boss.v;if(boss.x<50||boss.x>W-50)boss.v*=-1;
+    if(frame%Math.max(25,60-level*5)===0){const a=Math.atan2(ship.y-boss.y,ship.x-boss.x);[-.3,0,.3].forEach(o=>bad.push({x:boss.x,y:boss.y,dx:Math.cos(a+o)*3.5,dy:Math.sin(a+o)*3.5}))}
+    shots.forEach(s=>{if(!s.dead&&hit(s,boss,36)){s.dead=true;boss.hp--}});
+    if(hit(ship,boss,44))hurt();
+    if(boss.hp<=0){score+=200;level++;kills=0;boss=null;bad=[]}
+  }
+  bad.forEach(b=>{b.x+=b.dx;b.y+=b.dy;if(hit(b,ship,14)){b.dead=true;hurt()}});
+  drops.forEach(d=>{d.y+=2;if(hit(d,ship,24)){d.dead=true;power=420}});
+  const live=o=>!o.dead&&o.y>-50&&o.y<H+30&&o.x>-30&&o.x<W+30;
+  shots=shots.filter(live);foes=foes.filter(live);bad=bad.filter(live);drops=drops.filter(live);
+}
+function dot(o,r,col){x.fillStyle=col;x.beginPath();x.arc(o.x,o.y,r,0,7);x.fill()}
+function text(t,y,size=18,col='#fff'){x.fillStyle=col;x.font=`bold ${size}px system-ui`;x.textAlign='center';x.fillText(t,W/2,y)}
+function draw(){
+  x.fillStyle='#0b1030';x.fillRect(0,0,W,H);
+  stars.forEach(s=>{s.y=(s.y+s.s)%H;x.fillStyle='#8ea0ff';x.fillRect(s.x,s.y,s.s,s.s)});
+  if(state==='start'){text('STAR DEFENDER',210,30,'#5ff2ff');text('Drag or use arrow keys',260);text('Tap to start',300);text('Best: '+best,340);return}
+  if(safe<=0||frame%10<5){x.fillStyle='#5ff2ff';x.beginPath();x.moveTo(ship.x,ship.y-18);x.lineTo(ship.x+15,ship.y+14);x.lineTo(ship.x,ship.y+6);x.lineTo(ship.x-15,ship.y+14);x.fill()}
+  shots.forEach(s=>dot(s,3,'#ffe66d'));foes.forEach(f=>{dot(f,13,'#ff5d8f');dot(f,5,'#fff')});
+  bad.forEach(b=>dot(b,5,'#ff9f1c'));drops.forEach(d=>{dot(d,9,'#6dff8b')});
+  if(boss){dot(boss,36,'#a855f7');dot(boss,14,'#ff5d8f');x.fillStyle='#ff5d8f';x.fillRect(60,38,240*Math.max(0,boss.hp)/boss.max,7)}
+  text(`Score ${score}   Level ${level}   Lives ${lives}`,24,15);
+  if(state==='over'){text('GAME OVER',240,32,'#ff5d8f');text(`Score ${score} · Best ${best}`,285);text('Tap to play again',325)}
+}
+let drag=null,last=0,acc=0;
+c.onpointerdown=e=>{if(state!=='play')reset();drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(!drag||state!=='play')return;const k=W/c.clientWidth;ship.x+=(e.clientX-drag.x)*k;ship.y+=(e.clientY-drag.y)*k;drag={x:e.clientX,y:e.clientY}};
+c.onpointerup=c.onpointercancel=()=>drag=null;
+addEventListener('keydown',e=>{keys[e.key]=true;if(e.key.startsWith('Arrow')||e.key===' ')e.preventDefault();if(state!=='play'&&(e.key===' '||e.key==='Enter'))reset()});
+addEventListener('keyup',e=>keys[e.key]=false);
+function loop(t){acc+=Math.min(100,t-last);last=t;while(acc>=16.6){if(state==='play')update();acc-=16.6}draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
